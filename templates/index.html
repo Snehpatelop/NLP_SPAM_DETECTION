@@ -1,78 +1,209 @@
 ﻿<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>AI Spam Detection</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AG News Classification Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+    <div class="bg-shape bg-shape-one"></div>
+    <div class="bg-shape bg-shape-two"></div>
 
-<div class="glass-panel">
-    <h1>📩 AI Spam Detection</h1>
-    <p class="subtitle">Enter a message below to analyze its probability of being spam or ham.</p>
+    <main class="layout">
+        <section class="panel hero-panel">
+            <div class="panel-head">
+                <h1>AG News Category Classifier</h1>
+                <p>Classify article text into World, Sports, Business, and Sci/Tech using TF-IDF and classical ML models.</p>
+            </div>
 
-    <form action="/predict" method="post" id="predictForm">
-        <textarea name="message" id="messageBox" placeholder="Type your message here..." required></textarea>
-        <button type="submit" id="submitBtn">
-            <span id="btnText">Analyze Message</span>
-            <div id="spinner" class="spinner hidden"></div>
-        </button>
-    </form>
+            {% if not model_ready %}
+                <p class="error-text">Model files are missing. Run train.py to train and generate artifacts.</p>
+            {% endif %}
 
-    {% if prediction_text %}
-        <div class="result-box {% if 'Spam' in prediction_text %}spam-result{% else %}ham-result{% endif %}">
-            <h2>{{ prediction_text }}</h2>
-            
-            <div class="confidence-section">
-                <p>Confidence Score: <strong>{{ confidence }}%</strong></p>
-                <div class="progress-bar-bg">
-                    <div class="progress-bar-fill {{ bar_class }}" style="width: {{ confidence }}%;"></div>
+            <form id="predictForm" action="/predict" method="post">
+                <textarea
+                    name="article_text"
+                    id="articleText"
+                    placeholder="Paste a news title or paragraph here..."
+                    required
+                >{{ submitted_text if submitted_text else '' }}</textarea>
+                <button type="submit" id="submitBtn">
+                    <span id="btnText">Classify Article</span>
+                    <span id="spinner" class="spinner hidden"></span>
+                </button>
+            </form>
+
+            <div class="sample-wrap">
+                <h3>Sample News Inputs</h3>
+                <div class="sample-grid">
+                    {% for sample in sample_news %}
+                        <button type="button" class="sample-chip" data-sample="{{ sample.text | e }}">
+                            {{ sample.label }}
+                        </button>
+                    {% endfor %}
                 </div>
             </div>
-            
-            <div class="keywords-section">
-                <p><strong>Tokens interpreted by the AI:</strong></p>
-                <div class="keyword-container">
-                    {% if interpreted_words %}
-                        {% for word in interpreted_words %}
-                            <span class="keyword-badge">{{ word }}</span>
-                        {% endfor %}
-                    {% else %}
-                        <span class="keyword-badge" style="opacity: 0.5;">No recognized words</span>
+
+            {% if error_text %}
+                <p class="error-text">{{ error_text }}</p>
+            {% endif %}
+
+            {% if prediction_text %}
+                <article class="prediction-card">
+                    <div class="prediction-top">
+                        <h2>Predicted Category</h2>
+                        <span class="category-pill">{{ prediction_text }}</span>
+                    </div>
+
+                    {% if confidence is not none %}
+                        <div class="confidence-wrap">
+                            <div class="confidence-meta">
+                                <span>Confidence</span>
+                                <strong>{{ confidence }}%</strong>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-fill" style="width: {{ confidence }}%;"></div>
+                            </div>
+                        </div>
                     {% endif %}
+
+                    <div class="token-wrap">
+                        <h3>Top Interpreted Tokens</h3>
+                        {% if interpreted_tokens %}
+                            <div class="token-grid">
+                                {% for item in interpreted_tokens %}
+                                    <span class="token-chip">{{ item.token }} <em>{{ item.weight }}</em></span>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <p class="muted">No meaningful vocabulary overlap was found for this input.</p>
+                        {% endif %}
+                    </div>
+                </article>
+            {% endif %}
+
+            {% if all_predictions %}
+                <article class="algo-result-wrap">
+                    <h3>Per-Algorithm Predictions</h3>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Model</th>
+                                    <th>Predicted Category</th>
+                                    <th>Confidence</th>
+                                    <th>Top Tokens</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in all_predictions %}
+                                    <tr class="{% if row.is_deployed %}highlight-row{% endif %}">
+                                        <td>{{ row.model_name }}</td>
+                                        <td>{{ row.prediction_text }}</td>
+                                        <td>{% if row.confidence is not none %}{{ row.confidence }}%{% else %}N/A{% endif %}</td>
+                                        <td>
+                                            {% if row.tokens %}
+                                                {% for item in row.tokens %}
+                                                    <span class="mini-token">{{ item.token }}</span>
+                                                {% endfor %}
+                                            {% else %}
+                                                <span class="muted">N/A</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            {% endif %}
+        </section>
+
+        <section class="panel metrics-panel">
+            <div class="panel-head compact">
+                <h2>Evaluation Snapshot</h2>
+                <p>{{ metrics.dataset }}</p>
+            </div>
+
+            <div class="metric-grid">
+                <div class="metric-box">
+                    <span>Deployed Model</span>
+                    <strong>{{ metrics.deployed_model }}</strong>
+                </div>
+                <div class="metric-box">
+                    <span>Accuracy</span>
+                    <strong>{{ metrics.accuracy }}%</strong>
+                </div>
+                <div class="metric-box">
+                    <span>Weighted F1</span>
+                    <strong>{{ metrics.f1 }}%</strong>
+                </div>
+                <div class="metric-box">
+                    <span>Split Size</span>
+                    <strong>{{ metrics.train_samples }} / {{ metrics.test_samples }}</strong>
                 </div>
             </div>
-        </div>
-    {% endif %}
 
-    <div class="visuals">
-        <div class="grid">
-            <div class="card">
-                <h4>Model Confusion Matrix</h4>
-                <p class="card-desc">Visualizes the False Positive vs True Positive rates.</p>
-                <img src="{{ url_for('static', filename='confusion_matrix.png') }}">
-            </div>
-            <div class="card">
-                <h4>Common Spam Words</h4>
-                <p class="card-desc">What our AI looks out for.</p>
-                <img src="{{ url_for('static', filename='spam_cloud.png') }}">
-            </div>
-            <div class="card" style="grid-column: span 2;">
-                <h4>Common Ham Words</h4>
-                <p class="card-desc">Safe wording generally found in normal messages.</p>
-                <img src="{{ url_for('static', filename='ham_cloud.png') }}">
-            </div>
-        </div>
-    </div>
-</div>
+            {% if metrics.all_models %}
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Model</th>
+                                <th>Accuracy</th>
+                                <th>Weighted F1</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for model_name, score in metrics.all_models.items() %}
+                                <tr class="{% if model_name == metrics.deployed_model %}highlight-row{% endif %}">
+                                    <td>{{ model_name }}</td>
+                                    <td>{{ score.accuracy }}%</td>
+                                    <td>{{ score.f1 }}%</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
 
-<script>
-    document.getElementById('predictForm').addEventListener('submit', function() {
-        document.getElementById('btnText').innerText = "Analyzing...";
-        document.getElementById('spinner').classList.remove('hidden');
-        document.getElementById('submitBtn').classList.add('loading-btn');
-    });
-</script>
+        <section class="panel visuals-panel">
+            <div class="visual-card">
+                <h3>Confusion Matrix</h3>
+                <img src="{{ url_for('static', filename='confusion_matrix.png') }}" alt="Confusion matrix chart">
+            </div>
+            <div class="visual-card">
+                <h3>Category Word Clouds</h3>
+                <img src="{{ url_for('static', filename='category_wordclouds.png') }}" alt="Word clouds by category">
+            </div>
+        </section>
+    </main>
 
+    <script>
+        const formElement = document.getElementById("predictForm");
+        const buttonText = document.getElementById("btnText");
+        const spinner = document.getElementById("spinner");
+        const button = document.getElementById("submitBtn");
+        const textarea = document.getElementById("articleText");
+
+        document.querySelectorAll(".sample-chip").forEach(function (chip) {
+            chip.addEventListener("click", function () {
+                const sampleText = chip.getAttribute("data-sample") || "";
+                textarea.value = sampleText;
+                textarea.focus();
+            });
+        });
+
+        formElement.addEventListener("submit", function () {
+            buttonText.innerText = "Classifying...";
+            spinner.classList.remove("hidden");
+            button.classList.add("loading");
+        });
+    </script>
 </body>
 </html>

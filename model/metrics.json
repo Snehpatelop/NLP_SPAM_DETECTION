@@ -1,0 +1,33 @@
+{
+  "dataset": "AG News Classification Dataset (Kaggle)",
+  "deployed_model": "Linear SVM",
+  "accuracy": 92.3,
+  "f1": 92.28,
+  "all_models": {
+    "Naive Bayes": {
+      "accuracy": 90.58,
+      "f1": 90.54
+    },
+    "Linear SVM": {
+      "accuracy": 92.3,
+      "f1": 92.28
+    },
+    "Logistic Regression": {
+      "accuracy": 92.13,
+      "f1": 92.11
+    }
+  },
+  "model_artifacts": {
+    "Naive Bayes": "news_model_naive_bayes.pkl",
+    "Linear SVM": "news_model_linear_svm.pkl",
+    "Logistic Regression": "news_model_logistic_regression.pkl"
+  },
+  "train_samples": 120000,
+  "test_samples": 7600,
+  "classes": {
+    "1": "World",
+    "2": "Sports",
+    "3": "Business",
+    "4": "Sci/Tech"
+  }
+}
